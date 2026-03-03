@@ -8,6 +8,7 @@ const { CONFIG } = require('./config');
 const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, log, logWarn } = require('./utils');
 const { updateStatusFromLogin, updateStatusGold, updateStatusLevel } = require('./status');
+const { clearCodeCache } = require('./codeCache');
 
 // ============ 事件发射器 (用于推送通知) ============
 const networkEvents = new EventEmitter();
@@ -325,6 +326,7 @@ function sendLogin(onLoginSuccess) {
     sendMsg('gamepb.userpb.UserService', 'Login', body, (err, bodyBytes, meta) => {
         if (err) {
             log('登录', `失败: ${err.message}`);
+            clearCodeCache();
             return;
         }
         try {

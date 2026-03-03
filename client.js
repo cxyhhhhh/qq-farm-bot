@@ -23,6 +23,7 @@ const { processInviteCodes } = require('./src/invite');
 const { verifyMode, decodeMode } = require('./src/decode');
 const { emitRuntimeHint, sleep } = require('./src/utils');
 const { getQQFarmCodeByScan } = require('./src/qqQrLogin');
+const { getCachedCode, saveCodeCache } = require('./src/codeCache');
 const { initFileLogger } = require('./src/logger');
 
 initFileLogger();
@@ -122,10 +123,21 @@ async function main() {
 
     // QQ 平台支持扫码登录: 显式 --qr，或未传 --code 时自动触发
     if (!options.code && CONFIG.platform === 'qq' && (options.qrLogin || !args.includes('--code'))) {
-        console.log('[扫码登录] 正在获取二维码...');
-        options.code = await getQQFarmCodeByScan();
-        usedQrLogin = true;
-        console.log(`[扫码登录] 获取成功，code=${options.code.substring(0, 8)}...`);
+        // 先尝试读取缓存的 code（强制扫码模式 --qr 跳过缓存）
+        const cachedCode = options.qrLogin ? null : getCachedCode();
+        if (cachedCode) {
+            options.code = cachedCode;
+            console.log(`[缓存] 使用缓存的 code=${cachedCode.substring(0, 8)}...`);
+        } else {
+            console.log('[扫码登录] 正在获取二维码...');
+            options.code = await getQQFarmCodeByScan();
+            usedQrLogin = true;
+            console.log(`[扫码登录] 获取成功，code=${options.code.substring(0, 8)}...`);
+            // 保存到缓存
+            if (saveCodeCache(options.code)) {
+                console.log('[缓存] code 已缓存，有效期 1 天');
+            }
+        }
     }
 
     if (!options.code) {
@@ -152,7 +164,7 @@ async function main() {
     emitRuntimeHint(true);
 
     const platformName = CONFIG.platform === 'wx' ? '微信' : 'QQ';
-    console.log(`[启动] ${platformName} code=${options.code.substring(0, 8)}... 农场${CONFIG.farmCheckInterval / 1000}s 好友${CONFIG.friendCheckInterval / 1000}s`);
+    console.log(`[启动] ${platformName} code=${options.code}... 农场${CONFIG.farmCheckInterval / 1000}s 好友${CONFIG.friendCheckInterval / 1000}s`);
 
     // 连接并登录，登录成功后启动各功能模块
     connect(options.code, async () => {
